@@ -1126,6 +1126,10 @@ void CartRetailIR::Reset()
     CartRetail::Reset();
 
     IRCmd = 0;
+    IRWriteLength = 0;
+    memset(TxBuf, 0, sizeof(TxBuf));
+    memset(RxBuf, 0, sizeof(RxBuf));
+    Platform::IRClose(UserData);
 }
 
 void CartRetailIR::DoSavestate(Savestate* file)
@@ -1133,6 +1137,14 @@ void CartRetailIR::DoSavestate(Savestate* file)
     CartRetail::DoSavestate(file);
 
     file->Var8(&IRCmd);
+    // IR socket state is external to a savestate. Keep the existing state layout.
+    if (!file->Saving)
+    {
+        IRWriteLength = 0;
+        memset(TxBuf, 0, sizeof(TxBuf));
+        memset(RxBuf, 0, sizeof(RxBuf));
+        Platform::IRClose(UserData);
+    }
 }
 
 void CartRetailIR::DoSavestateExtra(Savestate* file, u32 spiPos)
@@ -1140,25 +1152,70 @@ void CartRetailIR::DoSavestateExtra(Savestate* file, u32 spiPos)
     CartRetail::DoSavestateExtra(file, IRCmd == 0 && spiPos > 0 ? spiPos - 1 : 0);
 }
 
+// IR commands adapted from Ceravia/melonDS-IR, DaveuRrr/melonDS and
+// ATEMVEGETA/melonDS-Connectivity. Android SRAM pass-through remains intact.
+void CartRetailIR::SPIRelease()
+{
+    if (IRCmd == 0x00)
+        CartRetail::SPIRelease();
+    else if (IRCmd == 0x02 && IRWriteLength)
+    {
+        if ((u8)TxBuf[0] == 0x5E) Platform::Sleep(10000);
+        Platform::IRSendPacket(TxBuf, IRWriteLength, UserData);
+    }
+    IRWriteLength = 0;
+    memset(TxBuf, 0, sizeof(TxBuf));
+}
+
+u8 CartRetailIR::ReadIR()
+{
+    memset(RxBuf, 0, sizeof(RxBuf));
+    char tempBuf[0xB8];
+    int total = 0;
+    int count = Platform::IRReceivePacket(tempBuf, sizeof(tempBuf), UserData);
+    if (count <= 0) return 0;
+    auto last = Platform::GetUSCount();
+    // The upstream idle gap coalesces TCP fragments, bounded by the IR buffer.
+    do
+    {
+        if (count > 0)
+        {
+            const int copy = std::min<int>(count, sizeof(RxBuf) - total);
+            memcpy(RxBuf + total, tempBuf, copy);
+            total += copy;
+            last = Platform::GetUSCount();
+        }
+        if (total == sizeof(RxBuf)) break;
+        count = Platform::IRReceivePacket(tempBuf, sizeof(tempBuf), UserData);
+    } while (Platform::GetUSCount() - last <= 3500);
+    return static_cast<u8>(total);
+}
+
 u8 CartRetailIR::SPIWrite(u8 val, u32 pos, bool last)
 {
     if (pos == 0)
     {
         IRCmd = val;
+        IRWriteLength = 0;
         return 0;
     }
-
-    // TODO: emulate actual IR comm
-
     switch (IRCmd)
     {
-    case 0x00: // pass-through
+    case 0x00:
         return CartRetail::SPIWrite(val, pos-1, last);
-
-    case 0x08: // ID
+    case 0x01:
+        if (pos == 1) return ReadIR();
+        return pos - 2 < sizeof(RxBuf) ? static_cast<u8>(RxBuf[pos-2]) : 0;
+    case 0x02:
+        if (pos - 1 < sizeof(TxBuf))
+        {
+            TxBuf[pos-1] = static_cast<char>(val);
+            IRWriteLength = pos;
+        }
+        return 0;
+    case 0x08:
         return 0xAA;
     }
-
     return 0;
 }
 

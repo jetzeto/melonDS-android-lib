@@ -237,8 +237,13 @@ public:
     u8 SPIWrite(u8 val, u32 pos, bool last) override;
 
 private:
+    void SPIRelease() override;
+    u8 ReadIR();
     u32 IRVersion = 0;
     u8 IRCmd = 0;
+    u32 IRWriteLength = 0;
+    char TxBuf[0x88] {};
+    char RxBuf[0x88] {};
 };
 
 // CartRetailBT - Pok�mon Typing Adventure (SPI BT controller)

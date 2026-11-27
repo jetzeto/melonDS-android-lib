@@ -16,6 +16,9 @@ set(NET_UTILS_SOURCES
     LocalMP.cpp
     MPInterface.cpp
     WiiDSBridge.cpp
+    IRTransport.cpp
+    IRSerial.cpp
+    PocketWalker.cpp
 )
 
 if (MELONDS_ENABLE_ENET)

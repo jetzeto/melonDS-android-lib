@@ -21,4 +21,24 @@ should disable rewind during bridge operation. Settings apply when the
 instance is created; do not mix normal multiplayer rooms with this mode.
 Only use trusted local networks and copied game saves while testing.
 
-WatermelonDS frontend settings/JNI/platform integration is submitted separately.
+The matching frontend is https://github.com/jetzeto/WatermelonDS.
+
+## PocketWalker TCP IR
+
+This core also ports the cartridge IR commands and transport from
+ATEMVEGETA/melonDS-Connectivity at a0ebe9d82b346ac9e8654e8f25f78bac6fedd060,
+with credits to Ceravia/melonDS-IR and DaveuRrr/melonDS. Original notices remain.
+The Android SRAM pass-through and existing savestate byte layout are retained.
+
+`PocketWalker::Configure(instance, enabled, port)` opens a nonblocking TCP
+listener before the first guest IR poll. Reset closes the peer but retains
+the listener; Release destroys the per-instance context. The matching frontend
+provides Platform IR callbacks, persistent enable/port settings and disables
+rewind while IR is active. The default port is 8081. Physical Pokewalker
+hardware needs a separate IR adapter; this mode targets the PocketWalker emulator.
+
+The early-connect regression failed before the startup fix and passed afterward.
+Real socket tests on loopback and a PC LAN interface also cover byte exchange,
+late connection, reset/reconnect, disabled mode and invalid ports. The tester
+reported the fixed Android APK working with a remote peer. This is separate
+from automated gameplay validation.

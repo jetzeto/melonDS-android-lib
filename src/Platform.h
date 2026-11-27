@@ -32,6 +32,10 @@ struct WMServiceInfo;
 
 namespace Platform
 {
+// Cartridge infrared transport supplied by the frontend.
+u8 IRSendPacket(char* data, int len, void* userdata);
+u8 IRReceivePacket(char* data, int len, void* userdata);
+void IRClose(void* userdata);
 
 enum StopReason {
     /**
